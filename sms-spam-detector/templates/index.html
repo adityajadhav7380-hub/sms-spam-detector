@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMS Spam Shield</title>
+<style>
+  :root {
+    --bg1: #0f172a; --bg2: #1e1b4b;
+    --card: rgba(255,255,255,0.07);
+    --border: rgba(255,255,255,0.14);
+    --text: #e2e8f0; --muted: #94a3b8;
+    --accent: #6366f1; --accent2: #8b5cf6;
+    --ok: #22c55e; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); padding: 20px;
+    background: radial-gradient(circle at 20% 20%, #312e81 0%, transparent 40%),
+                radial-gradient(circle at 80% 80%, #581c87 0%, transparent 40%),
+                linear-gradient(135deg, var(--bg1), var(--bg2));
+  }
+  .card {
+    width: 100%; max-width: 600px; padding: 36px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 24px; backdrop-filter: blur(16px);
+    box-shadow: 0 25px 60px rgba(0,0,0,0.45);
+  }
+  .logo { font-size: 48px; text-align: center; }
+  h1 { text-align: center; font-size: 28px; margin-top: 6px;
+       background: linear-gradient(90deg, #a5b4fc, #c4b5fd);
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { text-align: center; color: var(--muted); font-size: 14px; margin: 8px 0 24px; }
+  textarea {
+    width: 100%; height: 140px; resize: none; padding: 16px;
+    background: rgba(15,23,42,0.6); color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px;
+    font-size: 15px; font-family: inherit; outline: none; transition: .2s;
+  }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.3); }
+  .count { text-align: right; font-size: 12px; color: var(--muted); margin: 6px 0 14px; }
+  button.main {
+    width: 100%; padding: 14px; border: none; border-radius: 14px; cursor: pointer;
+    font-size: 16px; font-weight: 600; color: #fff;
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: .2s;
+  }
+  button.main:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(99,102,241,.45); }
+  button.main:disabled { opacity: .6; cursor: wait; transform: none; }
+  .samples { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .chip {
+    padding: 6px 12px; font-size: 12px; border-radius: 999px; cursor: pointer;
+    background: transparent; color: var(--muted); border: 1px solid var(--border); transition: .2s;
+  }
+  .chip:hover { color: #fff; border-color: var(--accent); }
+  #result {
+    margin-top: 24px; padding: 20px; border-radius: 16px; text-align: center;
+    display: none; animation: pop .35s ease;
+  }
+  #result.spam { background: rgba(239,68,68,.15); border: 1px solid var(--bad); }
+  #result.ham  { background: rgba(34,197,94,.15); border: 1px solid var(--ok); }
+  #result .icon { font-size: 40px; }
+  #result .label { font-size: 24px; font-weight: 700; margin: 4px 0; }
+  .spam .label { color: var(--bad); } .ham .label { color: var(--ok); }
+  .bar { height: 10px; background: rgba(255,255,255,.12); border-radius: 99px; margin: 14px 0 6px; overflow: hidden; }
+  .fill { height: 100%; width: 0; border-radius: 99px; transition: width .7s ease; }
+  .spam .fill { background: var(--bad); } .ham .fill { background: var(--ok); }
+  .meta { font-size: 13px; color: var(--muted); }
+  @keyframes pop { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
+  footer { text-align: center; margin-top: 22px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">🛡️</div>
+    <h1>SMS Spam Shield</h1>
+    <p class="sub">Paste a message and our Naive Bayes NLP model will tell you if it's spam.</p>
+
+    <textarea id="msg" maxlength="500" placeholder="Type or paste an SMS message here..."></textarea>
+    <div class="count"><span id="cnt">0</span>/500</div>
+    <button class="main" id="btn" onclick="check()">Check Message</button>
+
+    <div class="samples">
+      <button class="chip" onclick="useSample(0)">🎁 Spam example</button>
+      <button class="chip" onclick="useSample(1)">💬 Normal example</button>
+      <button class="chip" onclick="clearAll()">✖ Clear</button>
+    </div>
+
+    <div id="result">
+      <div class="icon" id="icon"></div>
+      <div class="label" id="label"></div>
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <footer>Naive Bayes · TF-IDF · NLTK · Scikit-learn</footer>
+  </div>
+
+<script>
+  const samples = [
+    "WINNER!! You have been selected to receive a $1000 prize. Call 09061701461 now to claim. Offer ends today!",
+    "Hey, are we still meeting for lunch at 1pm? Let me know if you want me to book a table."
+  ];
+  const msg = document.getElementById("msg");
+  msg.addEventListener("input", () => document.getElementById("cnt").textContent = msg.value.length);
+  msg.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) check(); });
+
+  function useSample(i) { msg.value = samples[i]; msg.dispatchEvent(new Event("input")); check(); }
+  function clearAll() {
+    msg.value = ""; msg.dispatchEvent(new Event("input"));
+    document.getElementById("result").style.display = "none";
+  }
+
+  async function check() {
+    const text = msg.value.trim();
+    if (!text) { msg.focus(); return; }
+    const btn = document.getElementById("btn");
+    btn.disabled = true; btn.textContent = "Analyzing...";
+    try {
+      const res = await fetch("/predict", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text })
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Something went wrong");
+
+      const box = document.getElementById("result");
+      box.className = d.is_spam ? "spam" : "ham";
+      box.style.display = "block";
+      document.getElementById("icon").textContent = d.is_spam ? "🚨" : "✅";
+      document.getElementById("label").textContent = d.label;
+      document.getElementById("meta").textContent =
+        `Confidence: ${d.confidence}%  ·  Spam probability: ${d.spam_probability}%`;
+      const fill = document.getElementById("fill");
+      fill.style.width = "0";
+      setTimeout(() => fill.style.width = d.confidence + "%", 50);
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "Check Message";
+    }
+  }
+</script>
+</body>
+</html>
